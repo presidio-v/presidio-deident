@@ -14,7 +14,8 @@ from pathlib import Path
 
 import presidio_evidence as pe
 
-from . import FRAMEWORK, RECORD_SCHEMA
+from . import FRAMEWORK, RECORD_SCHEMA, contract
+from .errors import DeidentError
 from .policy import ID_RE, TIMESTAMP_RE
 from .release import EVIDENCE_FILE, RECORD_FILE, sha256_file
 
@@ -30,6 +31,8 @@ class Verification:
     extra_files: list[str] = field(default_factory=list)
     record: dict | None = None
     record_hash: str | None = None
+    expected: dict = field(default_factory=lambda: {"dataset_id": None, "recipient": None})
+    recomputed: bool = False
 
     def check(self, name: str, passed: bool, detail: str = "") -> bool:
         self.checks.append((name, bool(passed), detail))
@@ -81,9 +84,19 @@ def _rows_add_up(record: dict) -> bool:
     return rows["in"] == rows["suppressed"] + rows["out"] and listed == rows["out"]
 
 
-def verify_record(directory: Path, trust: dict) -> Verification:
-    """Signature and record checks only (no data files)."""
+def verify_record(
+    directory: Path,
+    trust: dict,
+    *,
+    expect_dataset: str | None = None,
+    expect_recipient: str | None = None,
+) -> Verification:
+    """Signature and record checks only (no data files).
+
+    The expected dataset and recipient are compared only when given; ``expected`` in the result
+    records which were, so that a caller can tell "verified" from "verified for me"."""
     v = Verification()
+    v.expected = {"dataset_id": expect_dataset, "recipient": expect_recipient}
     try:
         record = read_json(directory / RECORD_FILE)
         envelope = read_json(directory / EVIDENCE_FILE)
@@ -148,11 +161,46 @@ def verify_record(directory: Path, trust: dict) -> Verification:
         isinstance(record.get("release_id"), str)
         and record["release_id"] == f"{record.get('dataset_id')}@{record.get('released_at')}",
     )
+    # Appended in 0.8.0 (ADR-0012). Every record the producer writes passes both.
+    errors = _guarded(contract.schema_errors, record)
+    v.check("record matches the dataset-release@1 schema", not errors, "; ".join(errors[:3]))
+    if errors:
+        v.check("record fields are consistent", False, "not checked: the schema check failed")
+    else:
+        errors = _guarded(contract.consistency_errors, record)
+        v.check("record fields are consistent", not errors, "; ".join(errors[:3]))
+    if expect_dataset is not None:
+        v.check(
+            "record names the expected dataset",
+            record.get("dataset_id") == expect_dataset,
+            f"record: {record.get('dataset_id')!r}",
+        )
+    if expect_recipient is not None:
+        v.check(
+            "record names the expected recipient",
+            record.get("recipient") == expect_recipient,
+            f"record: {record.get('recipient')!r}",
+        )
     return v
 
 
-def verify_release(directory: Path, trust: dict, *, check_files: bool = True) -> Verification:
-    v = verify_record(directory, trust)
+def verify_release(
+    directory: Path,
+    trust: dict,
+    *,
+    check_files: bool = True,
+    expect_dataset: str | None = None,
+    expect_recipient: str | None = None,
+    recompute: bool = False,
+) -> Verification:
+    """All record checks, then the files. With ``recompute``, the output file is also read and
+    the parts of the record that follow from it are compared (contract.recompute_errors).
+
+    Raises DeidentError when recomputation cannot run at all (a Parquet output without the
+    'parquet' extra); the CLI reports that as exit 2."""
+    v = verify_record(
+        directory, trust, expect_dataset=expect_dataset, expect_recipient=expect_recipient
+    )
     if not check_files or v.record is None:
         return v
     outputs = v.record.get("outputs")
@@ -177,10 +225,37 @@ def verify_release(directory: Path, trust: dict, *, check_files: bool = True) ->
             continue
         v.check(f"{name} sha256", got == entry.get("sha256"))
         v.check(f"{name} size", size == entry.get("bytes"))
+    if recompute:
+        _recompute(v, directory, outputs)
     v.extra_files = sorted(
         p.name for p in directory.iterdir() if p.name not in listed | {RECORD_FILE, EVIDENCE_FILE}
     )
     return v
+
+
+def _recompute(v: Verification, directory: Path, outputs: list) -> None:
+    # A release that already failed is not read: the result is a failure either way, and a
+    # second failure would only repeat the first. ``recomputed`` then stays false.
+    if not v.ok:
+        return
+    v.recomputed = True
+    if len(outputs) != 1:
+        v.check("record agrees with the output file", False, "needs exactly one output file")
+        return
+    errors = _guarded(contract.recompute_errors, v.record, directory / outputs[0]["name"])
+    v.check("record agrees with the output file", not errors, "; ".join(errors[:3]))
+
+
+def _guarded(fn, *args) -> list[str]:
+    """Fail closed: an unexpected exception on a hostile input is a failed check that names the
+    exception type only (its message could quote a value). A missing optional dependency is
+    not caught: the command could not run (exit 2)."""
+    try:
+        return fn(*args)
+    except DeidentError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        return [f"could not be checked ({type(exc).__name__})"]
 
 
 @dataclass
@@ -189,7 +264,15 @@ class History(Verification):
     order: list[str] = field(default_factory=list)  # release ids, oldest first
 
 
-def verify_history(directories: list[Path], trust: dict, *, check_files: bool = True) -> History:
+def verify_history(
+    directories: list[Path],
+    trust: dict,
+    *,
+    check_files: bool = True,
+    expect_dataset: str | None = None,
+    expect_recipient: str | None = None,
+    recompute: bool = False,
+) -> History:
     """Verify releases of one dataset to one recipient as a chain.
 
     Every release must verify on its own, all must carry the same dataset id and recipient, every
@@ -197,9 +280,18 @@ def verify_history(directories: list[Path], trust: dict, *, check_files: bool = 
     released before its child. Releases without parents are roots; a chain has exactly one.
     """
     h = History()
+    h.expected = {"dataset_id": expect_dataset, "recipient": expect_recipient}
+    h.recomputed = recompute and check_files
     by_hash: dict[str, dict] = {}
     for d in directories:
-        v = verify_release(d, trust, check_files=check_files)
+        v = verify_release(
+            d,
+            trust,
+            check_files=check_files,
+            expect_dataset=expect_dataset,
+            expect_recipient=expect_recipient,
+            recompute=recompute and check_files,
+        )
         h.releases.append((str(d), v))
         h.check(f"{d.name} verifies", v.ok)
         if v.ok:

@@ -21,14 +21,19 @@ The Python modules are not a public API yet; use the CLI.
 
 ## Rules while the version is 0.x
 
-- **A record that verifies keeps verifying.** A later 0.x verifier accepts every
-  `dataset-release@1` record an earlier one accepted, unless the earlier acceptance was a
-  security defect. Such a change ships as a patch release with an advisory.
-- **Additive changes stay `@1`.** A new optional record key, a new check that existing records
-  pass, a new `--json` key or a new subcommand is a minor release.
-- **Anything that changes signed content or check meaning is a new format.** A renamed or
-  removed record key, a changed hash or signature input, or a check that existing records
-  would fail becomes `dataset-release@2`, verified side by side with `@1`. The same holds for
+- **A record the producer wrote keeps verifying.** A later 0.x verifier accepts every
+  `dataset-release@1` record that any version of `deident run` wrote and an earlier verifier
+  accepted (one exception: `--recompute` on a Parquet file with nanosecond timestamps needs
+  pandas where the file was written with it), unless the earlier acceptance was a security defect (then a patch release with an
+  advisory). Since 0.8.0 (ADR-0012) a verifier may reject records that no version of the
+  producer writes: hand-made or third-party records with undefined keys or contradictory
+  fields.
+- **Additive changes stay `@1`.** A new check that every record the producer wrote passes, a
+  new `--json` key, a new option or a new subcommand is a minor release. `@1` is closed: a new
+  record key, even an optional one, is `@2`.
+- **Anything that changes signed content or check meaning is a new format.** A renamed,
+  removed or added record key, a changed hash or signature input, or a check that a record the
+  producer wrote would fail becomes `dataset-release@2`, verified side by side with `@1`. The same holds for
   `verify-result@2` and for the detector id (`presidio-regex-pii/2` when its matches change).
 - **`verify` refuses a schema it does not know.** It never guesses.
 - **Patch releases** (0.x.Y) fix bugs and security defects only.

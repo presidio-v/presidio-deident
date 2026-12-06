@@ -26,6 +26,7 @@ done, in counts and hashes only, and fail closed on anything it cannot do faithf
 | `release.py` | The run: transforms, suppression lists, pseudonyms, residual scan, atomic output, record, signing |
 | `risk.py` | Quasi-identifier equivalence classes (`min_k`, uniqueness, `min_l`) as integers |
 | `verify.py` | Offline verification of one release and of a re-release chain |
+| `contract.py` | Checks appended in 0.8.0: record schema, field consistency, recomputation from the output file |
 | `inspect.py` | Column profile and suggested actions, counts only |
 | `croissant.py` | A minimal Croissant pointer to a verified release |
 | `cli.py` | The `deident` command; exit codes 0/1/2 |

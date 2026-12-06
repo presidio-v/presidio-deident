@@ -150,7 +150,13 @@ VERIFY_RESULT = "presidio-deident/verify-result@1"
 
 def cmd_verify(args) -> int:
     trust = _load_trust(args.trust)
-    v = verify_release(Path(args.release), trust)
+    v = verify_release(
+        Path(args.release),
+        trust,
+        expect_dataset=args.expect_dataset,
+        expect_recipient=args.expect_recipient,
+        recompute=args.recompute,
+    )
     if args.json:
         print(
             json.dumps(
@@ -163,6 +169,9 @@ def cmd_verify(args) -> int:
                     "record_hash": v.record_hash,
                     "checks": [{"check": n, "ok": ok, "detail": d} for n, ok, d in v.checks],
                     "extra_files": v.extra_files,
+                    # Added in 0.8.0: what was compared beyond the signature and the hashes.
+                    "expected": v.expected,
+                    "recomputed": v.recomputed,
                     "verifier": {
                         "presidio-deident": __version__,
                         "presidio-evidence": importlib.metadata.version("presidio-evidence"),
@@ -178,14 +187,38 @@ def cmd_verify(args) -> int:
             )
         for name in v.extra_files:
             print(f"note {name}: not part of the release")
+        _notes(v)
         if v.ok:
             print(f"VERIFIED release {v.record['release_id']} (record sha256 {v.record_hash})")
     return EXIT_OK if v.ok else EXIT_FAIL
 
 
+def _notes(v) -> None:
+    """Say what a VERIFIED line does not cover, so that it is not read as more."""
+    if not v.ok:
+        return
+    if v.expected["dataset_id"] is None:
+        print("note dataset not compared: pass --expect-dataset to compare it")
+    if v.expected["recipient"] is None:
+        print("note recipient not compared: pass --expect-recipient to compare it")
+    if not v.recomputed:
+        print("note output file not re-read: pass --recompute to compare the record with it")
+
+
 def cmd_history(args) -> int:
+    if args.records_only and args.recompute:
+        raise DeidentError(
+            "--recompute needs the data files; it cannot be used with --records-only"
+        )
     trust = _load_trust(args.trust)
-    h = verify_history([Path(d) for d in args.releases], trust, check_files=not args.records_only)
+    h = verify_history(
+        [Path(d) for d in args.releases],
+        trust,
+        check_files=not args.records_only,
+        expect_dataset=args.expect_dataset,
+        expect_recipient=args.expect_recipient,
+        recompute=args.recompute,
+    )
     for path, v in h.releases:
         if not v.ok:
             for name, ok, detail in v.checks:
@@ -193,6 +226,7 @@ def cmd_history(args) -> int:
                     print(f"FAIL {Path(path).name}: {name}" + (f": {detail}" if detail else ""))
     for name, ok, detail in h.checks:
         print(f"{'ok  ' if ok else 'FAIL'} {name}" + (f": {detail}" if detail and not ok else ""))
+    _notes(h)
     if h.ok:
         print("VERIFIED history, oldest first:")
         for rid in h.order:
@@ -214,6 +248,21 @@ def cmd_croissant(args) -> int:
     )
     print(f"wrote {out}")
     return EXIT_OK
+
+
+def _expect_args(s) -> None:
+    s.add_argument(
+        "--expect-dataset", metavar="ID", help="fail unless the record names this dataset"
+    )
+    s.add_argument(
+        "--expect-recipient", metavar="ID", help="fail unless the record names this recipient"
+    )
+    s.add_argument(
+        "--recompute",
+        action="store_true",
+        help="also read the output file and compare the record with it (rows, columns, missing "
+        "counts, pseudonym and generalisation form, risk report)",
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -274,6 +323,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("release")
     s.add_argument("--trust", required=True)
     s.add_argument("--json", action="store_true")
+    _expect_args(s)
     s.set_defaults(func=cmd_verify)
 
     s = sub.add_parser("history", help="verify several releases of one dataset as a chain")
@@ -284,6 +334,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="do not require the data files of every release",
     )
+    _expect_args(s)
     s.set_defaults(func=cmd_history)
 
     s = sub.add_parser("croissant", help="write a minimal Croissant file for a verified release")

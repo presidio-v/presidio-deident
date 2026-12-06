@@ -61,14 +61,24 @@ On a release you received:
 ```bash
 deident verify release/ --trust trust.json       # exit 0 only if every check passes
 deident verify release/ --trust trust.json --json
+# recipient verification: the dataset and recipient from your licence, and the data re-read
+deident verify release/ --trust trust.json \
+    --expect-dataset acme-tickets-2026 --expect-recipient lab-example --recompute
 ```
 
-Verify checks four things:
+Verify checks:
 - the Ed25519 signature, from a signer in your trust store, bound to the framework
   `dataset-release` and to this dataset id (presidio-evidence `evidence-ref@3`);
 - that the signature covers this exact record;
-- that the row counts add up;
-- that every data file is present, is not a symlink, and matches its SHA-256 and size.
+- that the record matches the `dataset-release@1` schema with no undefined keys, and that its
+  fields are consistent with one another (for example, the row counts add up);
+- that every data file is present, is not a symlink, and matches its SHA-256 and size;
+- with `--expect-dataset` and `--expect-recipient`, that the release is the one you expect and
+  was made for you;
+- with `--recompute`, that the output file has the rows, columns, missing values, pseudonym and
+  generalisation forms and risk report the record states.
+
+Without the last two, verify prints a `note` for each comparison it did not make.
 
 The record says what was done. It does not say the result is anonymised. What it does and
 does not prove: [`docs/THREAT-MODEL.md`](docs/THREAT-MODEL.md).
@@ -198,6 +208,7 @@ changes become strings. Dates and timestamps can be generalised.
 | v0.6.0 | California DROP email and phone deletion lists (`format = "ca-drop"`) | built |
 | v0.7.0 | Public contract: SPEC, `verify-result@1`, signed sample release, threat model, key guidance | built |
 | v0.7.1 | Security fix: email redaction bypass for an address directly after another; detector id `presidio-regex-pii/2` | built |
+| v0.8.0 | Recipient verification: closed schema, field consistency, expected dataset and recipient, recomputation from the output (ADR-0012) | built |
 | v1.0.0 | Frozen schema, external review, OpenSSF silver | planned |
 
 **Next 12 months (to November 2027),** in priority order; dates follow design partners:

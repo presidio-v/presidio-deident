@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.8.0] — 2026-12-06
+
+Recipient verification (ADR-0012, which amends ADR-0009). Every record `deident run` writes
+still verifies; only records the producer never writes can now fail.
+
+### Added
+
+- Check `record matches the dataset-release@1 schema`: the record is validated against the
+  published schema, closed at every level, by a built-in validator (no new dependency).
+- Check `record fields are consistent`: rules between fields, listed in `docs/SPEC.md` §4.1.
+- `verify` and `history`: `--expect-dataset ID` and `--expect-recipient ID` (checks `record
+  names the expected dataset` / `recipient`), and `--recompute` (check `record agrees with
+  the output file`: rows, columns, missing counts, pseudonym and generalisation form, risk report).
+  Each runs only when asked; otherwise a `note` line says what was not compared.
+- `verify --json`: keys `expected` and `recomputed`.
+- Test vectors `undefined-key`, `inconsistent-counts`, `recompute-mismatch`, `wrong-recipient`
+  and three positive ones, among them `rich-release` (risk report, generalised columns, missing
+  values); vectors may carry `options`.
+- `docs/SPEC.md` §4.1-4.3: the consistency rules, the recomputation, and what remains declared.
+
+### Changed
+
+- `SEMVER.md`: "a record the producer wrote keeps verifying" replaces "a record that verifies
+  keeps verifying"; `@1` is closed.
+- A Parquet value Python cannot represent (a date out of range, a nanosecond timestamp read
+  without pandas) is reported as an unreadable file instead of raising.
+- `history --records-only --recompute` is an argument error (exit 2).
+- `dataset-release@1` is closed: a new key is a new format (`@2`). ADR-0009 allowed new optional
+  keys under `@1`.
+
 ## [0.7.1] — 2026-11-08
 
 ### Security

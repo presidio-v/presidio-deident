@@ -168,13 +168,25 @@ def _parquet_rows(pf, name: str) -> Iterator[dict]:
     try:
         for batch in pf.iter_batches(batch_size=PARQUET_BATCH):
             yield from batch.to_pylist()
+    except (ValueError, OverflowError):
+        # Values Python cannot represent: dates out of range, nanosecond timestamps without
+        # pandas. The message names the file, never the value.
+        raise DeidentError(
+            f"{name}: holds values this reader cannot represent (for example a date out of range,"
+            " or a nanosecond timestamp read without pandas)"
+        ) from None
     except (pa.ArrowException, UnicodeDecodeError, OSError):
         raise DeidentError(f"{name}: not a readable Parquet file") from None
 
 
 @contextmanager
-def open_table(path: Path) -> Iterator[Table]:
-    """Open any supported file for streaming rows."""
+def open_table(
+    path: Path, *, strip_bom: bool = True, field_limit: int | None = None
+) -> Iterator[Table]:
+    """Open any supported file for streaming rows.
+
+    ``strip_bom=False`` reads a file this tool wrote: its first column name may itself begin
+    with U+FEFF. ``field_limit`` raises csv's field size limit for the duration."""
     fmt = table_format(path)
     if fmt == "parquet":
         pa, pq = _pyarrow()
@@ -186,10 +198,16 @@ def open_table(path: Path) -> Iterator[Table]:
         types = _parquet_types(schema, path.name)
         yield Table(fmt, list(schema.names), _parquet_rows(pf, path.name), types)
         return
-    with path.open(encoding="utf-8-sig", newline="") as fh:
+    with path.open(encoding="utf-8-sig" if strip_bom else "utf-8", newline="") as fh:
         if fmt == "csv":
-            header, rows = read_csv(fh, path.name)
-            yield Table(fmt, header, rows)
+            old = csv.field_size_limit()
+            if field_limit is not None:
+                csv.field_size_limit(max(old, field_limit))
+            try:
+                header, rows = read_csv(fh, path.name)
+                yield Table(fmt, header, rows)
+            finally:
+                csv.field_size_limit(old)
         else:
             yield Table(fmt, None, read_jsonl(fh, path.name))
 
