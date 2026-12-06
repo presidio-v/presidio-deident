@@ -1,0 +1,19 @@
+{
+  "evidence": [
+    {
+      "claimed_at": "2026-11-08T00:00:00Z",
+      "content_hash": "9c343a762874735e017c624eae9eb63ee3e44a9b9dc72215d3d255e7648f55be",
+      "framework": "dataset-release",
+      "item_id": "acme-tickets-2026",
+      "ledger_ref": "release.json",
+      "signature": "a87a935924d176c785b3801e5cc1acd2d51fded6ac10efe5edadbcfaf56adebe5724ebad5ea33833b92faee4aff6573eebfdf489b59c9450f47a14af4f8fe60b",
+      "signer": "acme-data-release",
+      "source": "presidio-deident",
+      "source_version": "0.8.0"
+    }
+  ],
+  "generated_at": "2026-11-08T00:00:00Z",
+  "schema": "presidio-hardened/evidence-ref@3",
+  "source": "presidio-deident",
+  "source_version": "0.8.0"
+}

@@ -1,6 +1,6 @@
 # ADR-0009: The public contract at 0.x
 
-**Status:** Accepted (2026-11-08).
+**Status:** Accepted (2026-11-08); amended by ADR-0012 (2026-12-06): `@1` is closed, and appended checks may reject records no version of the producer writes.
 
 ## Context
 

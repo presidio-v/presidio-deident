@@ -13,3 +13,4 @@
 | [0009](0009-public-contract.md) | The public contract at 0.x | Accepted |
 | [0010](0010-hardening-gates.md) | Hardening target: OpenSSF silver | Accepted |
 | [0011](0011-going-public.md) | First public release | Accepted |
+| [0012](0012-recipient-verification.md) | Recipient verification and the closed record (amends 0009) | Accepted |

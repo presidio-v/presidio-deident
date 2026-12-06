@@ -1,12 +1,19 @@
 {
   "format": "presidio-deident/vectors@1",
-  "note": "Append-only. A published vector is never edited or removed. Check order is not part of the contract.",
+  "note": "Append-only. A published vector is never edited or removed. Check order is not part of the contract. Optional 'options' (0.8.0): expect_dataset, expect_recipient, recompute, as passed to the verifier.",
   "vectors": [
     {"name": "sample", "release": "sample-release", "trust": "trust.json", "ok": true, "failing": []},
     {"name": "untrusted-signer", "release": "sample-release", "trust": "other-trust.json", "ok": false, "failing": ["signature (evidence-ref@3, trusted signer)"]},
     {"name": "tampered-file", "release": "tampered-file", "trust": "trust.json", "ok": false, "failing": ["tickets.csv sha256"]},
     {"name": "envelope-mismatch", "release": "envelope-mismatch", "trust": "trust.json", "ok": false, "failing": ["unsigned envelope fields match the record"]},
     {"name": "record-edited", "release": "record-edited", "trust": "trust.json", "ok": false, "failing": ["ref signs this record"]},
-    {"name": "float-in-record", "release": "float-in-record", "trust": "trust.json", "ok": false, "failing": ["record canonical"]}
+    {"name": "float-in-record", "release": "float-in-record", "trust": "trust.json", "ok": false, "failing": ["record canonical"]},
+    {"name": "undefined-key", "release": "undefined-key", "trust": "trust-0.8.json", "ok": false, "failing": ["record matches the dataset-release@1 schema", "record fields are consistent"]},
+    {"name": "inconsistent-counts", "release": "inconsistent-counts", "trust": "trust-0.8.json", "ok": false, "failing": ["record fields are consistent"]},
+    {"name": "recompute-mismatch", "release": "recompute-mismatch", "trust": "trust-0.8.json", "ok": false, "failing": ["record agrees with the output file"], "options": {"recompute": true}},
+    {"name": "recompute-mismatch-not-recomputed", "release": "recompute-mismatch", "trust": "trust-0.8.json", "ok": true, "failing": []},
+    {"name": "wrong-recipient", "release": "sample-release", "trust": "trust.json", "ok": false, "failing": ["record names the expected recipient"], "options": {"expect_recipient": "lab-other"}},
+    {"name": "expected-identity", "release": "sample-release", "trust": "trust.json", "ok": true, "failing": [], "options": {"expect_dataset": "tickets-2026", "expect_recipient": "lab-example", "recompute": true}},
+    {"name": "rich-release", "release": "rich-release", "trust": "trust-rich.json", "ok": true, "failing": [], "options": {"expect_dataset": "acme-tickets-2026", "expect_recipient": "lab-example", "recompute": true}}
   ]
 }

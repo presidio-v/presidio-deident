@@ -28,6 +28,8 @@ RESULT_KEYS = {
     "record_hash",
     "checks",
     "extra_files",
+    "expected",  # 0.8.0
+    "recomputed",  # 0.8.0
     "verifier",
 }
 
@@ -49,6 +51,15 @@ RECORD_CHECKS = [
     "parents are record hashes",
     "release id names the dataset and time",
     "record lists output files",
+    # Appended in 0.8.0 (ADR-0012); always run.
+    "record matches the dataset-release@1 schema",
+    "record fields are consistent",
+]
+# Appended in 0.8.0; run only when the caller asks for them.
+OPTIONAL_CHECKS = [
+    "record names the expected dataset",
+    "record names the expected recipient",
+    "record agrees with the output file",
 ]
 FILE_CHECKS = [
     "output file name is plain",
@@ -74,6 +85,19 @@ def test_check_names_are_stable():
     """Names are frozen; their order is not (ADR-0009)."""
     v = verify_release(SAMPLE, _trust())
     expected = RECORD_CHECKS + [c.format(f="tickets.csv") for c in FILE_CHECKS]
+    assert sorted(n for n, _, _ in v.checks) == sorted(expected)
+
+
+def test_optional_check_names_are_stable():
+    v = verify_release(
+        SAMPLE,
+        _trust(),
+        expect_dataset="tickets-2026",
+        expect_recipient="lab-example",
+        recompute=True,
+    )
+    assert v.ok, [c for c in v.checks if not c[1]]
+    expected = RECORD_CHECKS + OPTIONAL_CHECKS + [c.format(f="tickets.csv") for c in FILE_CHECKS]
     assert sorted(n for n, _, _ in v.checks) == sorted(expected)
 
 
@@ -146,7 +170,7 @@ _EXPECT = json.loads((VECTORS / "expectations.json").read_text())["vectors"]
 @pytest.mark.parametrize("vec", _EXPECT, ids=[v["name"] for v in _EXPECT])
 def test_vectors(vec):
     trust = pe.load_trust_store((VECTORS / vec["trust"]).read_text(encoding="utf-8"))
-    v = verify_release(VECTORS / vec["release"], trust)
+    v = verify_release(VECTORS / vec["release"], trust, **vec.get("options", {}))
     assert v.ok is vec["ok"]
     assert sorted(n for n, ok, _ in v.checks if not ok) == sorted(vec["failing"])
 
